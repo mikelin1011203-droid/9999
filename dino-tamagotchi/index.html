@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>暴龍學園大亂鬥 - 像素養成 × 單挑競技</title>
+    <meta name="description" content="抽角色養成你的暴龍男孩、表意老師或中二男孩！升級能力與技能，蓄力變身巨型暴龍制霸單挑競技場！">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=DotGothic16&display=swap" rel="stylesheet">
+    <!-- CrazyGames SDK v3（本地開發時安全略過） -->
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="game-shell">
+    <div class="canvas-stage" id="canvas-stage">
+        <!-- 主畫布：2× HD 內部解析度 (960×600)，兼具像素銳利度與高清文字光影 -->
+        <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+        <!-- 場景切換轉場簾 -->
+        <div class="scene-fade" id="scene-fade"></div>
+
+        <!-- ==================== 頂部 HUD ==================== -->
+        <div class="hud-top hidden" id="hud-top">
+            <button class="hud-profile-pill" id="hud-profile-btn" onclick="game.openMenuHub()" title="開啟選單中心 (Esc)">
+                <canvas id="hud-avatar" width="76" height="76" class="hud-avatar-canvas"></canvas>
+                <div class="hud-profile-meta">
+                    <div class="hud-player-line">
+                        <span id="hud-player-name">玩家</span>
+                        <span class="hud-day-badge" id="hud-day-badge">☀ D1</span>
+                    </div>
+                    <div class="hud-char-line" id="hud-char-line">暴龍男孩 Lv.1</div>
+                </div>
+            </button>
+
+            <div class="hud-bars">
+                <div class="stat-chip">
+                    <span class="stat-ico">🍗</span>
+                    <div class="stat-wrap">
+                        <span class="stat-lbl">飽食</span>
+                        <div class="stat-track"><div id="bar-hunger" class="stat-fill fill-hunger" style="width:80%"></div></div>
+                    </div>
+                    <span class="stat-num" id="num-hunger">80</span>
+                </div>
+                <div class="stat-chip">
+                    <span class="stat-ico">💖</span>
+                    <div class="stat-wrap">
+                        <span class="stat-lbl">心情</span>
+                        <div class="stat-track"><div id="bar-happy" class="stat-fill fill-happy" style="width:85%"></div></div>
+                    </div>
+                    <span class="stat-num" id="num-happy">85</span>
+                </div>
+                <div class="stat-chip">
+                    <span class="stat-ico">⚡</span>
+                    <div class="stat-wrap">
+                        <span class="stat-lbl">體力</span>
+                        <div class="stat-track"><div id="bar-energy" class="stat-fill fill-energy" style="width:95%"></div></div>
+                    </div>
+                    <span class="stat-num" id="num-energy">95</span>
+                </div>
+                <div class="stat-chip">
+                    <span class="stat-ico">⭐</span>
+                    <div class="stat-wrap">
+                        <span class="stat-lbl" id="lbl-exp">EXP Lv.1</span>
+                        <div class="stat-track"><div id="bar-exp" class="stat-fill fill-exp" style="width:0%"></div></div>
+                    </div>
+                    <span class="stat-num" id="num-exp">0%</span>
+                </div>
+            </div>
+
+            <div class="hud-right-tools">
+                <button class="hud-coin-btn" onclick="game.openUpgradeCenter('stats')" title="開啟能力/技能升級">
+                    <span class="coin-dot">B</span>
+                    <span id="hud-coins">1200</span>
+                    <span class="upg-dot hidden" id="hud-upg-dot">!</span>
+                </button>
+                <button class="hud-icon-btn" id="hud-sound-btn" onclick="game.toggleSound()" title="音效開關">🔊</button>
+                <button class="hud-icon-btn" id="hud-fs-btn" onclick="game.toggleFullscreen()" title="全螢幕">⛶</button>
+                <button class="hud-icon-btn hud-menu-btn" onclick="game.openMenuHub()" title="選單 (Esc)">☰</button>
+            </div>
+        </div>
+
+        <!-- 特色事件橫幅（翹家警告 / 表意老師外出打架） -->
+        <div class="event-banner hidden" id="event-banner">
+            <span class="event-banner-icon" id="event-banner-icon">⚠️</span>
+            <span class="event-banner-text" id="event-banner-text">事件通知</span>
+            <button class="event-banner-btn hidden" id="event-banner-btn" onclick="game.handleEventBannerAction()">處理</button>
+        </div>
+
+        <!-- 左右切換場景箭頭（房間 ⇄ 練習室） -->
+        <button class="side-arrow left hidden" id="arrow-prev" onclick="game.cycleScene(-1)" title="切換場景">❮</button>
+        <button class="side-arrow right hidden" id="arrow-next" onclick="game.cycleScene(1)" title="切換場景">❯</button>
+
+        <!-- 訊息 Toast -->
+        <div id="toast" class="toast-msg">歡迎來到暴龍學園大亂鬥！</div>
+
+        <!-- ==================== 離家出走遮罩（暴龍男孩專屬） ==================== -->
+        <div class="runaway-overlay hidden" id="runaway-overlay">
+            <div class="runaway-card">
+                <div class="runaway-emoji">🦖💨</div>
+                <h2 id="runaway-title">暴龍男孩翹家啦！</h2>
+                <p id="runaway-desc">因為連續 3 天沒給他吃東西，他留下一張紙條就離家出走了...</p>
+                <div class="runaway-note">「哼！本暴龍肚子餓到受不了了！去找會買炸雞的主人了！」</div>
+                <div class="runaway-actions">
+                    <button class="arcade-btn btn-amber" onclick="game.recallRunaway(false)">🍗 炸雞誘捕召回 (150G)</button>
+                    <button class="arcade-btn btn-blue" onclick="game.recallRunaway(true)">📢 免費尋人啟事找回</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 戰鬥技能控制列（練習室 / 單挑競技場） ==================== -->
+        <div class="combat-hud hidden" id="combat-hud">
+            <div class="combat-gauge-bar">
+                <div class="charge-gauge-wrap">
+                    <div class="charge-label" id="charge-label">⚡ 暴龍變身蓄力 0%</div>
+                    <div class="charge-track">
+                        <div class="charge-fill" id="charge-fill" style="width:0%"></div>
+                    </div>
+                </div>
+                <div class="transform-timer-pill hidden" id="transform-timer-pill">
+                    🦖 暴龍變身中 <span id="transform-secs">8.0</span>s
+                </div>
+                <button class="mini-back-room-btn hidden" id="gym-back-btn" onclick="game.switchScene('room')">🏠 返回房間</button>
+                <div class="keyboard-hint">WASD 移動 · J 普攻 · Q 蓄力 · K 衝刺 · L 遠程 · U 護盾 · I 震地 · R 變身</div>
+            </div>
+
+            <!-- 左下：虛擬移動搖桿 -->
+            <div class="joy-zone joy-left" id="joy-move-zone">
+                <div class="joy-ring">
+                    <div class="joy-knob knob-move" id="joy-move-knob">🕹️</div>
+                </div>
+                <span class="joy-cap">移動</span>
+            </div>
+
+            <!-- 右下：技能列 + 變身大招球 + 普攻搖桿 -->
+            <div class="combat-skills-cluster">
+                <div class="skill-arc-grid">
+                    <button class="skill-btn s-charge" id="sk-charge" onclick="game.triggerActiveCharge()" onpointerdown="game.setHoldingCharge(true)" onpointerup="game.setHoldingCharge(false)" onpointerleave="game.setHoldingCharge(false)" onpointercancel="game.setHoldingCharge(false)" title="按住蓄力 (Q)">
+                        <span class="sk-ico">⚡</span>
+                        <span class="sk-name">蓄力</span>
+                        <span class="sk-key">Q</span>
+                    </button>
+                    <button class="skill-btn s-dash" id="sk-dash" onclick="game.useSkill('dash')" title="突襲衝刺 (K)">
+                        <span class="sk-ico" id="sk-dash-ico">💨</span>
+                        <span class="sk-name" id="sk-dash-name">衝刺</span>
+                        <span class="sk-key">K</span>
+                        <div class="sk-cd" id="cd-dash"></div>
+                    </button>
+                    <button class="skill-btn s-ranged" id="sk-ranged" onclick="game.useSkill('ranged')" title="遠程彈幕 (L)">
+                        <span class="sk-ico" id="sk-ranged-ico">🔥</span>
+                        <span class="sk-name" id="sk-ranged-name">遠程</span>
+                        <span class="sk-key">L</span>
+                        <div class="sk-cd" id="cd-ranged"></div>
+                    </button>
+                    <button class="skill-btn s-shield" id="sk-shield" onclick="game.useSkill('shield')" title="護盾戰吼 (U)">
+                        <span class="sk-ico" id="sk-shield-ico">🛡️</span>
+                        <span class="sk-name" id="sk-shield-name">護盾</span>
+                        <span class="sk-key">U</span>
+                        <div class="sk-cd" id="cd-shield"></div>
+                    </button>
+                    <button class="skill-btn s-slam" id="sk-slam" onclick="game.useSkill('slam')" title="範圍震地 (I)">
+                        <span class="sk-ico" id="sk-slam-ico">💥</span>
+                        <span class="sk-name" id="sk-slam-name">震地</span>
+                        <span class="sk-key">I</span>
+                        <div class="sk-cd" id="cd-slam"></div>
+                    </button>
+                </div>
+
+                <div class="primary-atk-pair">
+                    <button class="super-orb locked" id="sk-super" onclick="game.triggerTransformUltimate()" title="蓄滿 100% 能量後變身暴龍 (R / Space)">
+                        <svg class="super-svg" viewBox="0 0 80 80">
+                            <circle class="super-bg-ring" cx="40" cy="40" r="35"/>
+                            <circle id="super-ring" class="super-fg-ring" cx="40" cy="40" r="35" stroke-dasharray="220" stroke-dashoffset="220"/>
+                        </svg>
+                        <span class="super-ico" id="super-ico">🦖</span>
+                        <span class="super-pct" id="super-pct">0%</span>
+                        <span class="sk-key super-key">R</span>
+                    </button>
+
+                    <div class="joy-zone joy-atk" id="joy-atk-zone">
+                        <div class="joy-ring atk-ring" id="joy-atk-ring">
+                            <svg class="atk-hold-svg" viewBox="0 0 96 96">
+                                <circle id="atk-hold-ring" cx="48" cy="48" r="43" fill="none" stroke="#ffd166" stroke-width="5" stroke-dasharray="270" stroke-dashoffset="270" stroke-linecap="round"/>
+                            </svg>
+                            <div class="joy-knob knob-atk" id="joy-atk-knob">普攻</div>
+                        </div>
+                        <span class="joy-cap">普攻 / 蓄滿長按變身</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 房間底部操作列 ==================== -->
+        <div class="bottom-bar hidden" id="room-bottom-bar">
+            <button class="glossy-btn g-blue" onclick="game.feed()">
+                <span class="b-ico">🍗</span><span>餵食</span>
+            </button>
+            <button class="glossy-btn g-purple" onclick="game.toggleSleep()">
+                <span class="b-ico" id="sleep-icon">🛏️</span><span id="sleep-text">睡覺</span>
+            </button>
+            <button class="glossy-btn g-green" id="btn-slot3" onclick="game.handleSlot3()">
+                <span class="b-ico" id="slot3-ico">🎮</span><span id="slot3-txt">娛樂</span>
+                <div class="btn-cd" id="cd-slot3"></div>
+            </button>
+            <button class="glossy-btn g-orange" id="btn-slot4" onclick="game.handleSlot4()">
+                <span class="b-ico" id="slot4-ico">🧥</span><span id="slot4-txt">換裝</span>
+                <div class="btn-cd" id="cd-slot4"></div>
+            </button>
+            <button class="glossy-btn g-red" onclick="game.openLobbyModal()">
+                <span class="b-ico">⚔️</span><span>單挑</span>
+            </button>
+            <button class="glossy-btn g-gold" onclick="game.openUpgradeCenter('stats')">
+                <span class="b-ico">⬆️</span><span>升級</span>
+            </button>
+        </div>
+
+        <!-- ==================== 1. 開始遊戲介面（高清動態背景 + 清晰發光標題） ==================== -->
+        <div class="screen-overlay title-screen" id="title-screen">
+            <canvas id="title-bg-canvas" width="960" height="600"></canvas>
+            <div class="title-content">
+                <div class="title-badge">★ PIXEL ARCADE · CRAZYGAMES EDITION ★</div>
+
+                <div class="title-logo-wrap">
+                    <h1 class="title-logo">
+                        <span class="logo-top">暴龍學園</span>
+                        <span class="logo-sub">電子雞大亂鬥</span>
+                    </h1>
+                </div>
+
+                <div class="title-showcase">
+                    <canvas id="title-preview-canvas" width="840" height="240"></canvas>
+                </div>
+
+                <div class="title-form">
+                    <label for="player-name-input" class="name-label">請輸入你的訓育員姓名</label>
+                    <div class="name-input-row">
+                        <input type="text" id="player-name-input" class="name-input" maxlength="12" placeholder="輸入名字開始冒險..." autocomplete="off">
+                        <button class="random-name-btn" onclick="game.fillRandomName()" title="隨機取名">🎲</button>
+                    </div>
+                    <div class="name-error" id="name-error"></div>
+
+                    <div class="title-btn-row">
+                        <button class="arcade-btn btn-play-hero" onclick="game.startNewGameFlow()">
+                            <span>🎰 開始遊戲 · 抽角色</span>
+                        </button>
+                        <button class="arcade-btn btn-continue hidden" id="btn-continue-save" onclick="game.continueSavedGame()">
+                            <span>▶ 繼續上次存檔</span>
+                        </button>
+                    </div>
+                    <div class="continue-meta hidden" id="continue-meta"></div>
+                </div>
+
+                <div class="title-footer">
+                    <button class="mini-pill-btn" onclick="game.toggleSound()" id="title-sound-btn">🔊 音效：開</button>
+                    <button class="mini-pill-btn" onclick="game.toggleFullscreen()">⛶ 全螢幕</button>
+                    <span class="ver-tag">v2.5 HD · 3 角色 · 蓄力變身暴龍</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 2. 隨機抽角色介面 (Gacha Reveal) ==================== -->
+        <div class="screen-overlay gacha-screen hidden" id="gacha-screen">
+            <div class="gacha-card">
+                <div class="gacha-header">
+                    <span class="gacha-pill" id="gacha-player-greet">歡迎！</span>
+                    <h2>🎰 隨機抽取你的搭檔角色</h2>
+                    <span class="gacha-reroll-badge" id="gacha-tickets-badge">免費重抽：2 次</span>
+                </div>
+
+                <div class="gacha-stage" id="gacha-stage">
+                    <div class="gacha-rays"></div>
+                    <div class="gacha-slots-row" id="gacha-slots-row">
+                        <div class="gacha-mini-slot" data-cid="dino">
+                            <canvas class="gacha-slot-cv" id="gslot-dino" width="160" height="160"></canvas>
+                            <span>暴龍男孩</span>
+                        </div>
+                        <div class="gacha-mini-slot" data-cid="teacher">
+                            <canvas class="gacha-slot-cv" id="gslot-teacher" width="160" height="160"></canvas>
+                            <span>表意老師</span>
+                        </div>
+                        <div class="gacha-mini-slot" data-cid="chuuni">
+                            <canvas class="gacha-slot-cv" id="gslot-chuuni" width="160" height="160"></canvas>
+                            <span>中二男孩</span>
+                        </div>
+                    </div>
+
+                    <div class="gacha-reveal-box hidden" id="gacha-reveal-box">
+                        <div class="reveal-rarity" id="reveal-rarity">SSR</div>
+                        <canvas id="gacha-hero-canvas" width="240" height="220"></canvas>
+                        <div class="reveal-info">
+                            <div class="reveal-name" id="reveal-name">暴龍男孩</div>
+                            <div class="reveal-title" id="reveal-title">穿暴龍衣的離家小霸王</div>
+                            <div class="reveal-trait" id="reveal-trait">特性：不給他吃東西幾天就會翹家！</div>
+                            <div class="reveal-bars" id="reveal-bars"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="gacha-actions">
+                    <button class="arcade-btn btn-play-hero" id="gacha-pull-btn" onclick="game.runGachaPull()">
+                        <span>🎲 立刻抽取角色！</span>
+                    </button>
+                    <button class="arcade-btn btn-amber hidden" id="gacha-confirm-btn" onclick="game.confirmDrawnCharacter()">
+                        <span>✨ 就決定是你了！開始養成</span>
+                    </button>
+                    <button class="arcade-btn btn-ghost hidden" id="gacha-reroll-btn" onclick="game.runGachaPull(true)">
+                        <span>🔄 再抽一次 (<span id="reroll-left">2</span>)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 3. 選單中心 (Menu Hub) ==================== -->
+        <div class="screen-overlay menu-hub-overlay hidden" id="menu-hub-overlay">
+            <div class="menu-hub-panel">
+                <div class="mh-header">
+                    <div class="mh-title">🎮 暴龍學園 · 選單中心</div>
+                    <button class="mh-close" onclick="game.closeMenuHub()">✕</button>
+                </div>
+
+                <div class="mh-body">
+                    <div class="mh-hero-card">
+                        <div class="mh-hero-top">
+                            <span class="mh-player-tag" id="mh-player-tag">訓育員：玩家</span>
+                            <span class="mh-day-tag" id="mh-day-tag">第 1 天</span>
+                        </div>
+                        <div class="mh-portrait-wrap">
+                            <canvas id="mh-portrait-canvas" width="220" height="200"></canvas>
+                        </div>
+                        <div class="mh-char-name" id="mh-char-name">暴龍男孩</div>
+                        <div class="mh-char-trait" id="mh-char-trait">特性：幾天沒吃會翹家</div>
+                        <div class="mh-quick-stats" id="mh-quick-stats"></div>
+                    </div>
+
+                    <div class="mh-right-col">
+                        <div class="mh-cards-grid">
+                            <button class="mh-nav-card c-room" id="mh-card-room" onclick="game.goFromMenu('room')">
+                                <span class="mc-ico">🏠</span>
+                                <div class="mc-text">
+                                    <strong>溫馨房間</strong>
+                                    <small>餵食・睡覺・互動・踢球</small>
+                                </div>
+                            </button>
+                            <button class="mh-nav-card c-gym" id="mh-card-gym" onclick="game.goFromMenu('gym')">
+                                <span class="mc-ico">🥊</span>
+                                <div class="mc-text">
+                                    <strong>暴龍練習室</strong>
+                                    <small>特訓賺金幣・測試變身</small>
+                                </div>
+                            </button>
+                            <button class="mh-nav-card c-pvp" id="mh-card-pvp" onclick="game.goFromMenu('lobby')">
+                                <span class="mc-ico">⚔️</span>
+                                <div class="mc-text">
+                                    <strong>單挑競技場</strong>
+                                    <small>蓄力變身暴龍決戰對手</small>
+                                </div>
+                            </button>
+                            <button class="mh-nav-card c-upg" onclick="game.openUpgradeCenter('stats')">
+                                <span class="mc-ico">⬆️</span>
+                                <div class="mc-text">
+                                    <strong>能力與技能升級</strong>
+                                    <small id="mh-coin-sub">金幣：1200</small>
+                                </div>
+                            </button>
+                        </div>
+                        <button class="mh-nav-card mh-wide-card c-reroll" onclick="game.returnToTitleOrRedraw()">
+                            <span class="mc-ico">🎰</span>
+                            <div class="mc-text">
+                                <strong>返回標題 / 重抽新角色</strong>
+                                <small>重新輸入玩家姓名並抽取新搭檔（可隨時讀檔）</small>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mh-footer">
+                    <button class="mh-toggle-btn" id="mh-sound-btn" onclick="game.toggleSound()">🔊 音效：開</button>
+                    <button class="mh-toggle-btn" id="mh-bgm-btn" onclick="game.toggleBgm()">🎵 節奏：開</button>
+                    <button class="mh-toggle-btn" onclick="game.toggleFullscreen()">⛶ 全螢幕</button>
+                    <button class="mh-toggle-btn" onclick="game.saveGame(true)">💾 存檔</button>
+                    <button class="mh-toggle-btn mh-resume-btn" onclick="game.closeMenuHub()">▶ 繼續遊戲</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 4. 能力 & 技能升級中心 ==================== -->
+        <div class="screen-overlay upgrade-overlay hidden" id="upgrade-overlay">
+            <div class="upg-panel">
+                <div class="upg-header">
+                    <div class="upg-coin-pill">
+                        <span class="coin-dot">B</span>
+                        <span id="upg-coins">1200</span>
+                    </div>
+                    <div class="upg-tabs">
+                        <button class="upg-tab active" id="upg-tab-stats" onclick="game.switchUpgradeTab('stats')">💪 角色能力升級</button>
+                        <button class="upg-tab" id="upg-tab-skills" onclick="game.switchUpgradeTab('skills')">⚡ 戰鬥技能升級</button>
+                    </div>
+                    <button class="mh-close" onclick="game.closeUpgradeCenter()">✕</button>
+                </div>
+
+                <div class="upg-points-bar">
+                    <span>可分配免費點數：<strong id="upg-free-pts">0</strong> 點</span>
+                    <span id="upg-power-summary">總戰力：--</span>
+                </div>
+
+                <div class="upg-grid" id="upg-grid"></div>
+
+                <div class="upg-hint-bar" id="upg-hint-bar">
+                    💡 點擊卡片消耗升級點數或金幣強化角色！在「練習室」打沙包或「單挑競技場」獲勝都可賺取大量金幣！
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 5. 單挑競技場大廳 ==================== -->
+        <div class="screen-overlay modal-dim hidden" id="lobby-modal">
+            <div class="lobby-panel">
+                <div class="mh-header">
+                    <div class="mh-title">⚔️ 單挑競技場</div>
+                    <button class="mh-close" onclick="game.closeLobbyModal()">✕</button>
+                </div>
+
+                <div class="lobby-tip-box">
+                    <strong>⚡ 規則：</strong>每場開局能量為 <strong>0%</strong>，必須命中對手或按住 <strong>蓄力 (Q)</strong> 累積至 <strong>100%</strong>，才能發動大招 <strong>【變身巨型暴龍】</strong>！
+                </div>
+
+                <div class="diff-row">
+                    <span class="diff-lbl">難度：</span>
+                    <button class="diff-btn" id="diff-normal" onclick="game.setPvpDifficulty('normal')">普通 (1× 金幣)</button>
+                    <button class="diff-btn active" id="diff-hard" onclick="game.setPvpDifficulty('hard')">菁英 (1.5× 金幣)</button>
+                    <button class="diff-btn" id="diff-hell" onclick="game.setPvpDifficulty('hell')">霸王 (2.2× 金幣)</button>
+                </div>
+
+                <div class="opp-cards-row">
+                    <button class="opp-card" onclick="game.startPvPBrawl('dino')">
+                        <canvas id="opp-cv-dino" width="120" height="120"></canvas>
+                        <strong>暴龍男孩 AI</strong>
+                        <small>均衡爆發型</small>
+                    </button>
+                    <button class="opp-card" onclick="game.startPvPBrawl('teacher')">
+                        <canvas id="opp-cv-teacher" width="120" height="120"></canvas>
+                        <strong>表意老師 AI</strong>
+                        <small>長槍強攻型</small>
+                    </button>
+                    <button class="opp-card" onclick="game.startPvPBrawl('chuuni')">
+                        <canvas id="opp-cv-chuuni" width="120" height="120"></canvas>
+                        <strong>中二男孩 AI</strong>
+                        <small>高暴擊刺客</small>
+                    </button>
+                </div>
+
+                <div class="lobby-room-row">
+                    <button class="arcade-btn btn-amber" onclick="game.createLocalRoom()">🏠 雙人創房</button>
+                    <input type="text" id="join-room-input" class="room-code-input" maxlength="4" placeholder="4碼房號">
+                    <button class="arcade-btn btn-blue" onclick="game.joinLocalRoom()">加入</button>
+                </div>
+                <div class="room-status-box hidden" id="room-status-box">
+                    房間代碼：<strong id="room-code-display">----</strong> ｜ <span id="room-status-text">等待另一分頁加入...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 6. 升級點數彈窗 ==================== -->
+        <div class="screen-overlay modal-dim hidden" id="levelup-modal">
+            <div class="levelup-card">
+                <div class="lu-burst">🎉 LEVEL UP!</div>
+                <h3 id="lu-title">升至 Lv.2！</h3>
+                <p id="lu-subtitle">獲得 <strong>+1 免費升級點數</strong> 與 💰 180 金幣！</p>
+                <div class="lu-choices">
+                    <button class="lu-choice-btn" onclick="game.quickUpgrade('atk')">⚔️ 攻擊力 +1 <small>提升普攻與技能傷害</small></button>
+                    <button class="lu-choice-btn" onclick="game.quickUpgrade('hp')">❤️ 生命上限 +1 <small>單挑更耐打、護盾更厚</small></button>
+                    <button class="lu-choice-btn" onclick="game.quickUpgrade('chg')">⚡ 蓄力效率 +1 <small>更快蓄滿變身暴龍</small></button>
+                    <button class="lu-choice-btn" onclick="game.quickUpgrade('app')">🍗 乖巧食慾 +1 <small>減少拒食與翹家速度</small></button>
+                </div>
+                <button class="mini-pill-btn" style="margin-top:8px;width:100%" onclick="game.closeLevelUpModal()">稍後到升級中心分配</button>
+            </div>
+        </div>
+
+        <!-- ==================== 7. 戰鬥結算彈窗 ==================== -->
+        <div class="screen-overlay modal-dim hidden" id="result-modal">
+            <div class="result-card">
+                <div class="result-icon" id="res-icon">🏆</div>
+                <h2 id="res-title">單挑勝利！</h2>
+                <p id="res-desc">你擊敗了對手！</p>
+                <div class="result-rewards" id="res-rewards"></div>
+                <div class="result-actions">
+                    <button class="arcade-btn btn-amber" onclick="game.rematchPvP()">🔥 再戰一場</button>
+                    <button class="arcade-btn btn-blue" onclick="game.openUpgradeCenter('stats')">⬆️ 升級能力</button>
+                    <button class="arcade-btn btn-ghost" onclick="game.exitResultToRoom()">🏠 返回房間</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
